@@ -1,0 +1,14 @@
+{
+  "@odata.context": "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata$metadata#ExpectativasMercadoAnuais",
+  "value": [
+    {"Indicador": "IPCA", "IndicadorDetalhe": null, "Data": "2024-01-05", "DataReferencia": "2024",
+     "Media": 3.92, "Mediana": 3.9, "DesvioPadrao": 0.21, "Minimo": 3.3, "Maximo": 4.6,
+     "numeroRespondentes": 105, "baseCalculo": 0},
+    {"Indicador": "IPCA", "IndicadorDetalhe": null, "Data": "2024-01-05", "DataReferencia": "2024",
+     "Media": 3.95, "Mediana": 3.91, "DesvioPadrao": 0.19, "Minimo": 3.5, "Maximo": 4.5,
+     "numeroRespondentes": 52, "baseCalculo": 1},
+    {"Indicador": "Selic", "IndicadorDetalhe": null, "Data": "2024-01-05", "DataReferencia": "2024",
+     "Media": 9.08, "Mediana": 9.0, "DesvioPadrao": 0.31, "Minimo": 8.5, "Maximo": 10.0,
+     "numeroRespondentes": 101, "baseCalculo": 0}
+  ]
+}
