@@ -17,7 +17,7 @@ DB_URL = os.getenv("FVR_TEST_DATABASE_URL")
 def test_pipeline_run_loads_every_table(fixture_loader):
     psycopg = pytest.importorskip("psycopg")
     with psycopg.connect(DB_URL) as conn:
-        conn.execute("DROP SCHEMA IF EXISTS raw CASCADE")
+        conn.execute("DROP SCHEMA IF EXISTS raw, staging, marts CASCADE")
         conn.commit()
 
     sgs = fixture_loader("sgs_433_sample.json")
@@ -29,7 +29,10 @@ def test_pipeline_run_loads_every_table(fixture_loader):
 
     written = run(DB_URL, start=date(2024, 1, 1), end=date(2024, 12, 31), session=session)
 
-    assert written == {"raw.sgs_series": 3 * len(SERIES), "raw.focus_annual": 3, "raw.focus_top5_annual": 1}
+    assert written["raw.sgs_series"] == 3 * len(SERIES)
+    assert written["raw.focus_annual"] == 3
+    assert written["raw.focus_top5_annual"] == 1
+    assert "marts.forecast_errors" in written
     with psycopg.connect(DB_URL) as conn:
         series = conn.execute("SELECT count(DISTINCT series_code) FROM raw.sgs_series").fetchone()[0]
     assert series == len(SERIES)

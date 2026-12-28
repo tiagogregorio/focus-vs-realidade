@@ -16,20 +16,36 @@ Pipeline de dados que coleta as projeções do **Boletim Focus** (Banco Central)
 - Quantos meses antes do fim do ano a projeção passa a ficar "boa"?
 - Em quais anos o erro foi maior, e o que aconteceu naquele período?
 
-## Arquitetura (planejada)
+## Arquitetura
 
 ```
 APIs do BCB (SGS + Focus/Olinda)
-        │  extract (Python, requests, retries, paginação)
+        │  extract  (Python: requests, retentativas, paginação OData)
         ▼
-   camada raw  ──►  Postgres (Docker)
-        │  transform (SQL: staging → marts)
+  raw       Postgres (Docker)     dados como vieram da fonte, carga idempotente
+        │  transform (SQL)
         ▼
- métricas de erro por indicador, ano e horizonte
+  staging   valor realizado por ano + uma projeção por mês, com as definições do Focus
+        ▼
+  marts     forecast_errors · error_by_horizon · year_summary · consensus_vs_top5
         │
         ▼
- dashboard (Streamlit)
+  Parquet  ──►  dashboard (Streamlit)     roda sem banco; dados atualizados toda segunda pelo GitHub Actions
 ```
+
+### Definições usadas (as mesmas que o Focus pede aos participantes)
+
+| Indicador | Valor realizado |
+|---|---|
+| IPCA | IPCA acumulado em 12 meses em dezembro (SGS 13522) |
+| Selic | Meta Selic na última observação do ano (SGS 432) |
+| Câmbio | Média da PTAX de venda em dezembro a partir de 2021; último dia útil do ano até 2020 (SGS 1) |
+| PIB | Variação real anual (SGS 7326); a primeira divulgação é revisada depois |
+
+- **Erro** = realizado − projetado. Positivo: o mercado **subestimou** o indicador.
+- **Horizonte** = meses entre a pesquisa e dezembro do ano projetado (11 = janeiro do próprio ano).
+- **Consenso**: mediana de quem atualizou nos últimos 30 dias, como no relatório semanal.
+- **Top 5**: grupo do ranking de longo prazo do BCB (`tipoCalculo = L`), o que usa projeções anuais.
 
 ## Fontes de dados
 
@@ -46,8 +62,11 @@ APIs do BCB (SGS + Focus/Olinda)
 - [x] Extração do Focus (consenso e Top 5) com paginação OData e validação de esquema
 - [x] Carga idempotente no Postgres (Docker): `COPY` para tabela temporária + `INSERT ... ON CONFLICT`
 - [x] Testes unitários e de integração com Postgres real; CI no GitHub Actions
-- [ ] Modelagem em SQL e métricas de erro (consenso × Top 5)
-- [ ] Dashboard em Streamlit, publicado online
+- [x] Modelagem em SQL (staging → marts): erro por horizonte, viés, resumo anual e consenso × Top 5
+- [x] Dashboard em Streamlit com filtros (indicador, fonte, período) e visões ano a ano, mês a mês e por antecedência
+- [x] Atualização semanal automática dos dados (GitHub Actions, toda segunda após o Focus)
+- [ ] Dashboard publicado online (Streamlit Community Cloud)
+- [ ] Versão 2: modelos de machine learning para tentar bater o Focus
 - [ ] Versão na AWS (S3 + Glue + Athena)
 
 ## Como rodar (Windows)
@@ -62,7 +81,11 @@ pip install -e ".[dev]"
 copy .env.example .env               # depois troque a senha dentro do .env
 docker compose up -d                 # sobe o Postgres na porta 5433
 
-python -m focus_vs_realidade.pipeline          # extrai do BCB e grava no Postgres
+python -m focus_vs_realidade.pipeline          # extrai do BCB, grava no Postgres e monta os marts
+python -m focus_vs_realidade.pipeline --transform-only   # só remonta os marts
+python scripts/report.py                       # principais resultados no terminal + CSVs em data/marts
+python -m focus_vs_realidade.pipeline --transform-only --export   # gera dashboard/data/*.parquet
+streamlit run dashboard/app.py                 # abre o dashboard no navegador
 pytest                                         # testes (os de integração pedem FVR_TEST_DATABASE_URL)
 python scripts/smoke_test_api.py               # checagem ao vivo nas APIs do BCB
 ```
@@ -76,13 +99,17 @@ src/focus_vs_realidade/
   extract/sgs.py       indicadores realizados (SGS)
   extract/focus.py     expectativas do Focus, consenso e Top 5 (OData)
   load/postgres.py     carga idempotente no Postgres
+  transform.py         monta as views de staging e as tabelas de marts
   pipeline.py          execução ponta a ponta (CLI)
+  export.py            exporta os marts em Parquet para o dashboard
   config.py            configurações via variáveis de ambiente / .env
   http.py              sessão HTTP com retentativas
 sql/raw/               criação das tabelas da camada raw
+sql/transform/         staging (views) e marts (tabelas) em SQL
+dashboard/             app Streamlit e os dados em Parquet que ele lê
 tests/                 testes unitários, de integração e de ponta a ponta
-scripts/               checagem ao vivo das APIs e exportação para CSV
-.github/workflows/     CI: testes com um Postgres de serviço a cada push
+scripts/               checagem das APIs, relatório de resultados e exportação para CSV
+.github/workflows/     CI a cada push e atualização semanal dos dados
 ```
 
 ## Autor

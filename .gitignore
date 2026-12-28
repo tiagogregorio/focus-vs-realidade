@@ -8,7 +8,7 @@ venv/
 
 # Secrets and local data
 .env
-data/
+/data/
 
 # Editors / OS
 .vscode/

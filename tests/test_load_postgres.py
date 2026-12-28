@@ -64,7 +64,7 @@ def test_prepare_rows_drops_rows_without_key_and_converts_na_to_none():
 def conn():
     psycopg = pytest.importorskip("psycopg")
     with psycopg.connect(DB_URL) as connection:
-        connection.execute("DROP SCHEMA IF EXISTS raw CASCADE")
+        connection.execute("DROP SCHEMA IF EXISTS raw, staging, marts CASCADE")
         apply_schema(connection)
         yield connection
         connection.rollback()

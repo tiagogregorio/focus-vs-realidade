@@ -16,7 +16,8 @@ from psycopg import sql
 
 log = logging.getLogger(__name__)
 
-SQL_DIR = Path(__file__).resolve().parents[3] / "sql" / "raw"
+SQL_ROOT = Path(__file__).resolve().parents[3] / "sql"
+SQL_DIR = SQL_ROOT / "raw"
 
 
 @dataclass(frozen=True)
@@ -60,11 +61,19 @@ FOCUS_TOP5_ANNUAL = TableSpec(
 )
 
 
-def apply_schema(conn: psycopg.Connection, sql_dir: Path = SQL_DIR) -> None:
+def run_sql_files(conn: psycopg.Connection, sql_dir: Path) -> None:
     """Run every .sql file in `sql_dir`, in name order. Files must be idempotent."""
-    for path in sorted(sql_dir.glob("*.sql")):
+    files = sorted(sql_dir.glob("*.sql"))
+    if not files:
+        raise FileNotFoundError(f"no .sql files in {sql_dir}")
+    for path in files:
         conn.execute(path.read_text(encoding="utf-8"))
-        log.info("applied %s", path.name)
+        log.info("applied %s/%s", sql_dir.name, path.name)
+
+
+def apply_schema(conn: psycopg.Connection, sql_dir: Path = SQL_DIR) -> None:
+    """Create the raw layer tables (idempotent)."""
+    run_sql_files(conn, sql_dir)
 
 
 def prepare_rows(df: pd.DataFrame, spec: TableSpec) -> list[tuple]:
