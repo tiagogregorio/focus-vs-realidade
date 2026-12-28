@@ -1,5 +1,7 @@
 # Focus vs. Realidade
 
+[![CI](https://github.com/tiagogregorio/focus-vs-realidade/actions/workflows/ci.yml/badge.svg)](https://github.com/tiagogregorio/focus-vs-realidade/actions/workflows/ci.yml)
+
 **Quanto o mercado erra quando prevê a inflação, os juros e o câmbio do Brasil?**
 
 Pipeline de dados que coleta as projeções do **Boletim Focus** (Banco Central) e compara com os
@@ -34,39 +36,53 @@ APIs do BCB (SGS + Focus/Olinda)
 | Fonte | O que traz | Acesso |
 |---|---|---|
 | [SGS – Banco Central](https://dadosabertos.bcb.gov.br/) | Valores realizados: IPCA (433, 13522), meta Selic (432), câmbio PTAX (1), PIB (7326) | API pública, sem chave |
-| [Expectativas de Mercado – Focus](https://dadosabertos.bcb.gov.br/dataset/expectativas-mercado) | Projeções anuais (média, mediana, desvio, nº de respondentes) | API OData pública, sem chave |
+| [Expectativas de Mercado – Focus](https://dadosabertos.bcb.gov.br/dataset/expectativas-mercado) | Projeções anuais do consenso (média, mediana, desvio, nº de respondentes) | API OData pública, sem chave |
+| Focus Top 5 (mesma API) | Projeções anuais das 5 instituições que mais acertam, segundo o ranking do BCB | API OData pública, sem chave |
 
 ## Status
 
 - [x] Estrutura do repositório e empacotamento (`pyproject.toml`, layout `src/`)
 - [x] Extração do SGS com janelas de 10 anos (limite da API) e retentativas
-- [x] Extração do Focus com paginação OData e validação de esquema
-- [x] Testes automatizados sem acesso à rede (pytest + respostas simuladas)
-- [ ] Carga no Postgres (Docker)
-- [ ] Modelagem em SQL e métricas de erro
+- [x] Extração do Focus (consenso e Top 5) com paginação OData e validação de esquema
+- [x] Carga idempotente no Postgres (Docker): `COPY` para tabela temporária + `INSERT ... ON CONFLICT`
+- [x] Testes unitários e de integração com Postgres real; CI no GitHub Actions
+- [ ] Modelagem em SQL e métricas de erro (consenso × Top 5)
 - [ ] Dashboard em Streamlit, publicado online
 - [ ] Versão na AWS (S3 + Glue + Athena)
 
 ## Como rodar (Windows)
+
+Pré-requisitos: Python 3.12 e Docker Desktop.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev]"
 
-pytest                               # testes (não acessam a internet)
-python scripts/smoke_test_api.py     # checagem ao vivo nas APIs do BCB
+copy .env.example .env               # depois troque a senha dentro do .env
+docker compose up -d                 # sobe o Postgres na porta 5433
+
+python -m focus_vs_realidade.pipeline          # extrai do BCB e grava no Postgres
+pytest                                         # testes (os de integração pedem FVR_TEST_DATABASE_URL)
+python scripts/smoke_test_api.py               # checagem ao vivo nas APIs do BCB
 ```
+
+Rodar o pipeline de novo não duplica dados: as linhas existentes são atualizadas.
 
 ## Estrutura
 
 ```
 src/focus_vs_realidade/
-  http.py              sessão HTTP com retentativas
   extract/sgs.py       indicadores realizados (SGS)
-  extract/focus.py     expectativas do Focus (OData)
-tests/                 testes com dados de exemplo em tests/fixtures
-scripts/               utilitários (checagem ao vivo das APIs)
+  extract/focus.py     expectativas do Focus, consenso e Top 5 (OData)
+  load/postgres.py     carga idempotente no Postgres
+  pipeline.py          execução ponta a ponta (CLI)
+  config.py            configurações via variáveis de ambiente / .env
+  http.py              sessão HTTP com retentativas
+sql/raw/               criação das tabelas da camada raw
+tests/                 testes unitários, de integração e de ponta a ponta
+scripts/               checagem ao vivo das APIs e exportação para CSV
+.github/workflows/     CI: testes com um Postgres de serviço a cada push
 ```
 
 ## Autor

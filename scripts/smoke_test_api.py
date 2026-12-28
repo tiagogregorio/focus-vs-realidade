@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from focus_vs_realidade.extract.focus import fetch_annual
+from focus_vs_realidade.extract.focus import fetch_annual, fetch_top5_annual
 from focus_vs_realidade.extract.sgs import SERIES, fetch_series
 
 
@@ -24,6 +24,11 @@ def main() -> None:
     df = fetch_annual(["IPCA", "Selic"], start=today - timedelta(days=30))
     print(f"{len(df)} rows | columns: {list(df.columns)}")
     print(df.tail(4).to_string(index=False))
+
+    print("\n== Focus Top 5 (annual expectations) ==")
+    top5 = fetch_top5_annual(["IPCA", "Selic"], start=today - timedelta(days=60))
+    print(f"{len(top5)} rows | columns: {list(top5.columns)}")
+    print(top5.tail(4).to_string(index=False))
 
     print("\nOK: both APIs answered and the parsers understood the responses.")
 

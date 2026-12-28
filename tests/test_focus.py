@@ -69,3 +69,15 @@ def test_fetch_annual_surfaces_server_message_on_error():
 
     with pytest.raises(FocusApiError, match="400: Syntax error at position 12"):
         fetch_annual(["IPCA"], date(2024, 1, 1), session=session)
+
+
+def test_parse_top5_accepts_missing_optional_fields():
+    from focus_vs_realidade.extract.focus import parse_top5_annual
+
+    df = parse_top5_annual(
+        [{"Indicador": "IPCA", "Data": "2024-01-05", "DataReferencia": "2024", "Mediana": 3.85, "tipoCalculo": "C"}]
+    )
+
+    assert df["calc_type"].iloc[0] == "C"
+    assert df["median"].iloc[0] == pytest.approx(3.85)
+    assert "n_respondents" not in df.columns
