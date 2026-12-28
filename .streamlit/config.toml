@@ -1,0 +1,3 @@
+# Streamlit settings for this project (read when running `streamlit run` from the repository root).
+[browser]
+gatherUsageStats = false

@@ -27,8 +27,9 @@ LABELS = {
 }
 ERROR_UNIT = {"IPCA": "p.p.", "Selic": "p.p.", "PIB Total": "p.p.", "Câmbio": "R$"}
 VALUE_UNIT = {"IPCA": "%", "Selic": "% a.a.", "PIB Total": "%", "Câmbio": "R$/US$"}
-COLORS = {"Consenso": "#2563eb", "Top 5": "#f59e0b", "Realizado": "#111827"}
+COLORS = {"Consenso": "#2563eb", "Top 5": "#f59e0b", "Realizado": "#22c55e"}
 JANUARY = 11  # months_ahead for a survey made in January of the target year
+MIN_TOP5_YEARS = 5  # below this, the Top 5 comparison is shown with a warning
 
 st.set_page_config(page_title="Focus vs. Realidade", page_icon="📊", layout="wide")
 
@@ -44,10 +45,12 @@ def load_metadata() -> dict:
 
 
 def fmt(value: float, indicator: str, signed: bool = False) -> str:
+    """Brazilian number format: "1,20 p.p.", "+0,53 p.p.", "R$ 0,50", "+R$ 1,18"."""
     if pd.isna(value):
         return "–"
-    sign = "+" if signed and value > 0 else ""
-    return f"{sign}{value:.2f} {ERROR_UNIT[indicator]}".replace(".", ",")
+    sign = "-" if value < 0 else ("+" if signed and value > 0 else "")
+    number = f"{abs(value):.2f}".replace(".", ",")
+    return f"{sign}R$ {number}" if ERROR_UNIT[indicator] == "R$" else f"{sign}{number} p.p."
 
 
 if not (DATA_DIR / "forecast_errors.parquet").exists():
@@ -88,6 +91,12 @@ err = errors[(errors["indicator"] == indicator) & errors["source"].isin(sources)
 summ = summary[(summary["indicator"] == indicator) & summary["source"].isin(sources) & in_years(summary)]
 duel_f = duel[(duel["indicator"] == indicator) & in_years(duel)]
 unit = ERROR_UNIT[indicator]
+top5_years = errors.loc[(errors["indicator"] == indicator) & (errors["source"] == "Top 5"), "ref_year"].nunique()
+top5_is_thin = "Top 5" in sources and top5_years < MIN_TOP5_YEARS
+TOP5_WARNING = (
+    f"O Top 5 tem só {top5_years} anos de projeções para {LABELS[indicator]}. "
+    "Compare com cautela: com tão poucos anos, a diferença pode ser acaso."
+)
 
 # ---------------------------------------------------------------- header
 st.title("Focus vs. Realidade")
@@ -149,15 +158,17 @@ with tab_month:
             labels={"survey_month": "Mês da pesquisa", "forecast": f"Projeção ({VALUE_UNIT[indicator]})",
                     "source": "Fonte"},
         )
-        fig.add_hline(y=realized, line_dash="dash", line_color=COLORS["Realizado"],
+        fig.add_hline(y=realized, line_dash="dash", line_width=2, line_color=COLORS["Realizado"],
                       annotation_text=f"Realizado: {realized:.2f}".replace(".", ","),
-                      annotation_position="top left")
+                      annotation_font_color=COLORS["Realizado"], annotation_position="top left")
         st.plotly_chart(fig, width="stretch")
         st.caption("Uma pesquisa por mês (a última do mês). A linha tracejada é o valor que de fato aconteceu.")
 
 # ---------------------------------------------------------------- by horizon
 with tab_horizon:
     st.subheader("Quanto antes, maior o erro?")
+    if top5_is_thin:
+        st.info(TOP5_WARNING)
     by_horizon = (
         err.groupby(["source", "months_ahead"], as_index=False)
         .agg(mae=("abs_error", "mean"), bias=("error", "mean"), years=("ref_year", "nunique"))
@@ -175,6 +186,8 @@ with tab_horizon:
 # ---------------------------------------------------------------- consensus vs top 5
 with tab_duel:
     st.subheader("Quem chegou mais perto: consenso ou Top 5?")
+    if top5_years < MIN_TOP5_YEARS:
+        st.info(TOP5_WARNING)
     if duel_f.empty:
         st.info("Não há comparações para este indicador no período escolhido.")
     else:

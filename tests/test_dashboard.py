@@ -86,3 +86,16 @@ def test_dashboard_explains_missing_data(tmp_path, monkeypatch):
     at.run()
 
     assert at.error
+
+
+def test_dashboard_uses_brazilian_number_format(app):
+    values = [m.value for m in app.metric]
+
+    assert any(v.endswith(" p.p.") and "," in v for v in values)
+    assert not any("p,p," in v for v in values)
+
+
+def test_dashboard_currency_comes_before_the_number(app):
+    app.sidebar.selectbox[0].select("Câmbio").run()
+
+    assert any(m.value.startswith(("R$ ", "+R$ ", "-R$ ")) for m in app.metric)
